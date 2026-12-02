@@ -5,7 +5,10 @@
 // page through while 2025+ items are shown, and keep what the page loads.
 const {chromium}=require('playwright');
 const fs=require('fs');
-const kisiler=JSON.parse(fs.readFileSync(process.argv[2]||'yok_bolum.json','utf8'));
+const tumKisiler=JSON.parse(fs.readFileSync(process.argv[2]||'yok_bolum.json','utf8'));
+// İsteğe bağlı 4. argüman: yalnızca bu profil kimlikleri (virgülle) yeniden toplanır
+const secili=(process.argv[4]||'').split(',').filter(Boolean);
+const kisiler=secili.length?tumKisiler.filter(k=>secili.indexOf(k.authorGuidId)!==-1):tumKisiler;
 const SEKMELER=['MAKALE','BİLDİRİ','KİTAP'];
 const ENAZ_YIL=2025;
 (async()=>{
@@ -23,10 +26,14 @@ const ENAZ_YIL=2025;
    });
    try{
      for(const sekme of SEKMELER){
+      for(let deneme=1;deneme<=3;deneme++){
+      try{
        aktifSekme=null;
        await p.goto('https://akademik.yok.gov.tr/academician-details?authorGuidId='+k.authorGuidId,{waitUntil:'networkidle',timeout:90000});
        await p.waitForTimeout(1200);
-       await p.getByText('Yayınlar',{exact:true}).locator('visible=true').first().click();
+       const yb=p.getByText('Yayınlar',{exact:true}).locator('visible=true').first();
+       await yb.waitFor({state:'visible',timeout:60000});
+       await yb.click();
        await p.waitForLoadState('networkidle').catch(()=>{}); await p.waitForTimeout(1200);
        const t=p.getByText(sekme,{exact:true}).locator('visible=true').first();
        if(!(await t.count())) continue;
@@ -39,6 +46,12 @@ const ENAZ_YIL=2025;
          if(!(await ileri.count())) break;
          await ileri.click(); await p.waitForLoadState('networkidle').catch(()=>{}); await p.waitForTimeout(1200);
        }
+       break; // sekme tamam
+      }catch(e){
+       if(deneme===3) throw e;
+       await p.waitForTimeout(5000*deneme); // geçici yavaşlık: bekle ve yeniden dene
+      }
+      }
      }
    }catch(e){ kayit.hata=e.message.slice(0,200); }
    aktifSekme=null;
